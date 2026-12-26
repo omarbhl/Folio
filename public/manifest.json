@@ -3,7 +3,7 @@
   "name": "Folio - Job Application Autofill",
   "short_name": "Folio",
   "version": "1.2.0",
-  "description": "Save time on job applications. Folio autofill forms with your private profile, uploads your resume, and keeps all data local. No cloud, no tracking.",
+  "description": "Save time on job applications. Folio autofill with your profile, uploads your resume, and keeps all data local.",
   "permissions": ["storage", "activeTab", "scripting"],
   "action": {
     "default_title": "Folio - Autofill Job Applications",

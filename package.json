@@ -6,6 +6,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/generate-locations.mjs",
+    "prebuild": "node scripts/generate-locations.mjs",
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "build": "tsc && vite build && vite build --config vite.content.config.ts",
@@ -18,7 +20,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
-    "country-state-city": "^3.2.1",
     "lucide-react": "^0.468.0",
     "radix-ui": "^1.5.0",
     "react": "^18.3.1",
@@ -34,6 +35,8 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
+    "country-flag-emoji-polyfill": "^0.1.10",
+    "country-state-city": "^3.2.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.7"
   }

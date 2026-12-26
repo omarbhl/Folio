@@ -20,6 +20,8 @@ export const defaultProfile: FolioProfile = {
     address: "",
     city: "",
     country: "",
+    countryCode: "",
+    region: "",
     postalCode: "",
     linkedin: "",
     github: "",
@@ -30,6 +32,7 @@ export const defaultProfile: FolioProfile = {
       school: "",
       degree: "",
       fieldOfStudy: "",
+      current: false,
       startDate: "",
       endDate: "",
       description: ""

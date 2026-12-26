@@ -121,6 +121,16 @@ export async function saveOnboardingDraft(draft: OnboardingDraft): Promise<void>
   localStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(normalizedDraft));
 }
 
+export async function clearFolioData(): Promise<void> {
+  const keys = [PROFILE_KEY, ONBOARDING_DRAFT_KEY, THEME_KEY];
+  const storage = getLocalStorageArea();
+  if (storage) {
+    await storage.remove(keys);
+    return;
+  }
+  for (const key of keys) localStorage.removeItem(key);
+}
+
 export async function clearOnboardingDraft(): Promise<void> {
   const storage = getLocalStorageArea();
   if (storage) {

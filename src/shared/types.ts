@@ -25,6 +25,8 @@ export interface PersonalProfile {
   address: string;
   city: string;
   country: string;
+  countryCode?: string;
+  region?: string;
   postalCode: string;
   linkedin: string;
   github: string;
@@ -32,6 +34,7 @@ export interface PersonalProfile {
 }
 
 export interface EducationEntry {
+  current?: boolean;
   school: string;
   degree: string;
   fieldOfStudy: string;

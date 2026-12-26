@@ -1,0 +1,172 @@
+html:has(.folio-popup) { scrollbar-gutter: auto; }
+.folio-popup {
+  font-family: "Geist Variable", Geist, sans-serif;
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+.popup-sky { background: var(--secondary) url("/assets/folio-options-background-light.png") center / cover; }
+.dark .popup-sky { background-image: url("/assets/folio-space-background.png"); }
+
+.flight {
+  position: relative;
+  isolation: isolate;
+  padding: 16px 22px 0;
+}
+.flight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("/assets/folio-options-background-light.png") right center / cover;
+  mask-image: linear-gradient(0deg, transparent, black 40%), linear-gradient(90deg, transparent 15%, black);
+  mask-composite: intersect;
+}
+.dark .flight::before {
+  background:
+    radial-gradient(ellipse 35% 27% at 72% 29%, color-mix(in srgb, var(--brand-violet) 28%, transparent), transparent),
+    radial-gradient(ellipse 26% 35% at 91% 8%, color-mix(in srgb, var(--brand-violet) 22%, transparent), transparent),
+    url("/assets/folio-space-background.png") left center / cover;
+}
+.flight::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: 53px;
+  left: 52%;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: var(--brand-violet);
+  box-shadow: 0 0 6px 1px var(--brand-violet), 19px 24px var(--primary),
+    41px -17px var(--brand-violet), 61px 1px var(--foreground),
+    76px -34px var(--primary), 95px -19px var(--brand-violet),
+    154px 84px var(--primary), 130px 112px var(--brand-violet);
+}
+.flight header { margin-right: -8px; gap: 0; }
+.flight header button { width: 38px; height: 38px; color: var(--foreground); }
+.flight header button svg { width: 20px; height: 20px; stroke-width: 1.8; }
+.flight-summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 52% 48%;
+  min-height: 161px;
+  padding-bottom: 8px;
+}
+.site-line, .matches, .matches button {
+  display: flex;
+  align-items: center;
+}
+.site-line {
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  margin-bottom: 10px;
+}
+.site-line span:first-child { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.flight h1 { font-size: 30px; font-weight: 730; line-height: 1.1; letter-spacing: -.045em; text-wrap: balance; }
+.matches { gap: 9px; color: var(--muted-foreground); font-size: 12.5px; margin-top: 5px; white-space: nowrap; }
+.matches button, .manage {
+  min-height: 28px;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 13px;
+}
+.matches button svg { width: 14px; height: 14px; stroke-width: 2.5; }
+.matches button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.flight-art { position: relative; align-self: stretch; pointer-events: none; }
+.flight-art::before, .flight-art::after {
+  content: "";
+  position: absolute;
+}
+.flight-art::before {
+  width: 107%;
+  height: 37%;
+  top: 29%;
+  left: 0;
+  transform: rotate(-31deg);
+  border: 1px solid color-mix(in srgb, var(--brand-violet) 45%, transparent);
+  border-radius: 50%;
+}
+.flight-art::after {
+  width: 12px;
+  height: 12px;
+  top: 12%;
+  right: 5%;
+  background: var(--brand-violet);
+  clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
+}
+.flight-art img {
+  position: absolute;
+  max-width: none;
+  width: 111%;
+  left: -3%;
+  top: -8%;
+}
+.popup-controls {
+  margin: 0 21px;
+  border-top: 1px solid var(--input);
+  padding: 14px 0 21px;
+}
+.resume-picker { margin-bottom: 12px; }
+.folio-popup [data-slot="select-trigger"] {
+  width: 100%;
+  height: 52px;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: none;
+}
+.folio-popup [data-slot="select-trigger"] > svg:last-child { width: 20px; height: 20px; opacity: 1; }
+.folio-popup [data-slot="select-value"] {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overwrite-row { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: 12px; }
+.overwrite-row [data-slot="switch"] { width: 44px; height: 23px; padding: 2px; transition: none; }
+.overwrite-row [data-slot="switch-thumb"] { width: 17px; height: 17px; background: var(--card-foreground); transition: translate var(--motion-fast) var(--ease-emphasized); }
+:root:not(.dark) .overwrite-row [data-slot="switch-thumb"] { background: var(--card); }
+.overwrite-row [data-slot="switch-thumb"][data-state="checked"] { translate: 21px; }
+.overwrite-row [data-slot="switch"]:focus-visible [data-slot="switch-thumb"] { transition: none; }
+.folio-popup .fill-action {
+  width: 100%;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 16px;
+  letter-spacing: -.02em;
+  font-weight: 700;
+  gap: 8px;
+  margin-bottom: 17px;
+}
+.folio-popup .fill-action svg { width: 20px; height: 20px; }
+.popup-actions [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+}
+.popup-actions svg { width: 16px; height: 16px; }
+.popup-actions [data-highlighted] { background: var(--accent); }
+.popup-actions [data-disabled] { opacity: .5; }
+.folio-popup [data-slot="button"] {
+  translate: none;
+  transition: transform var(--motion-fast) var(--ease-emphasized);
+}
+@media (hover: hover) and (pointer: fine) {
+  .matches button:hover, .manage:hover { text-decoration: underline; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-popup [data-slot="button"]:active:not(:focus-visible, :disabled) { transform: scale(.97); }
+  .flight-art img {
+    transition: transform var(--motion-base) var(--ease-emphasized), opacity var(--motion-base) var(--ease-emphasized);
+    @starting-style { transform: translateY(6%); opacity: 0; }
+  }
+}

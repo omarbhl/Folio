@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Folio · Autofill test</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f7ff;--ink:#121b32;--muted:#53617a;--line:#c5cee0;--field:white;--accent:#2856ce;--ok:#13714a}
+@media(prefers-color-scheme:dark){:root{--bg:#090e1a;--ink:#eff3ff;--muted:#b3bfd6;--line:#36405a;--field:#121b30;--accent:#8db5ff;--ok:#69d9a7}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{width:min(940px,92%);margin:clamp(18px,4vh,48px) auto}
+header,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:-.04em}h2{font-size:16px;margin-bottom:10px}
+p{color:var(--muted);margin-top:4px}section{margin-block:20px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px}
+label{display:grid;gap:5px;font-weight:500;min-width:0}
+input,button,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--field);border-radius:8px;padding:9px 12px;min-width:0}
+input{width:100%;font-weight:400;height:41px}textarea{resize:vertical;font-weight:400}
+input[data-filled]{border-color:var(--ok)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button,summary{cursor:pointer;font-weight:600}button:hover{border-color:var(--accent)}
+output{font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent)}
+progress{display:block;width:100%;height:7px;accent-color:var(--ok);margin-top:14px}
+.actions{justify-content:flex-start}details{margin-top:20px;border-top:1px solid var(--line);padding:16px 0}
+details label{margin-top:12px}#resume{height:auto;padding:7px}
+@media(max-width:680px){.grid{grid-template-columns:1fr}input,textarea{font-size:16px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Folio autofill test</h1><p>Open Folio and choose Autofill application. This page never submits or saves your answers.</p></div>
+  <output id="status" aria-live="polite"></output>
+</header>
+<progress aria-label="Profile fields populated" max="12" value="0"></progress>
+<form id="application" novalidate>
+<div id="profile">
+<section><h2>Contact information</h2>
+<div class="grid">
+<label>First name<input name="first_name" autocomplete="given-name"></label>
+<label>Last name<input name="last_name" autocomplete="family-name"></label>
+<label>Full name<input name="full_name" autocomplete="name"></label>
+<label>Email address<input type="email" name="email" autocomplete="email"></label>
+<label>Phone number<input type="tel" name="phone" autocomplete="tel"></label>
+<label>Street address<input name="address" autocomplete="street-address"></label>
+</div></section>
+<section><h2>Location</h2>
+<div class="grid">
+<label>Country<input name="country" autocomplete="country-name"></label>
+<label>City<input name="city" autocomplete="address-level2"></label>
+<label>Postal code<input name="postal_code" autocomplete="postal-code"></label>
+</div></section>
+<section><h2>Professional links</h2>
+<div class="grid">
+<label>LinkedIn<input type="url" name="linkedin"></label>
+<label>GitHub<input type="url" name="github"></label>
+<label>Portfolio<input type="url" name="portfolio" autocomplete="url"></label>
+</div></section>
+</div>
+<section><label>Resume<input id="resume" name="resume" type="file" accept=".pdf,.txt,.md,.markdown"></label></section>
+<div class="actions">
+<button type="reset">Clear form</button>
+<button type="button" id="sample">Test existing email</button>
+<span id="hint" role="status"></span>
+</div>
+<details><summary>Check fields Folio should leave alone</summary>
+<p>These questions are outside the 12 profile fields above. They should stay blank.</p>
+<div><label>Why are you interested in this role?<textarea name="motivation" rows="2"></textarea></label></div>
+<div><label>Expected salary<input name="salary" inputmode="numeric"></label></div>
+</details>
+</form>
+</main>
+<script>
+const form = document.querySelector("form");
+const fields = [...document.querySelectorAll("#profile input")];
+const hint = document.querySelector("#hint");
+function update() {
+  let count = 0;
+  for (const field of fields) {
+    const filled = field.value.trim() !== "";
+    field.toggleAttribute("data-filled", filled);
+    if (filled) count++;
+  }
+  document.querySelector("progress").value = count;
+  document.querySelector("#status").textContent = count + " of " + fields.length + " fields filled";
+}
+form.addEventListener("submit", event => event.preventDefault());
+form.addEventListener("input", update);
+form.addEventListener("change", update);
+form.addEventListener("reset", () => { hint.textContent = ""; requestAnimationFrame(update); });
+document.querySelector("#sample").onclick = () => {
+  const email = form.elements.namedItem("email");
+  if (email.value) { hint.textContent = "Clear the email field first."; return; }
+  email.value = "keep-me@example.com";
+  hint.textContent = "This email should stay unless Replace existing answers is on.";
+  update();
+};
+window.addEventListener("pageshow", update);
+</script>
+</body>
+</html>

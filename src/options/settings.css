@@ -1,0 +1,209 @@
+.settings-shell {
+  background: transparent;
+  min-height: 100svh;
+  font-family: "Geist Variable", Geist, sans-serif;
+}
+
+@media (min-width: 48rem) {
+  .settings-shell {
+    display: grid;
+    grid-template-columns: clamp(14rem, 19vw, 16rem) minmax(0, 1fr);
+  }
+}
+
+:is(.settings-shell, .setup) :is([data-slot="input"], [data-slot="select-trigger"], textarea) {
+  min-height: 40px;
+  border-radius: 8px;
+  padding-inline: 12px;
+  background-color: var(--card);
+  color: var(--foreground);
+  border-color: var(--input);
+}
+
+.dark :is(.settings-shell, .setup) {
+  color-scheme: dark;
+}
+
+:is(.settings-shell, .setup) input:autofill {
+  box-shadow: inset 0 0 0 1000px var(--secondary);
+  -webkit-text-fill-color: var(--foreground);
+}
+
+.settings-shell [data-slot="button"] {
+  translate: none;
+  transition: transform var(--motion-fast) var(--ease-emphasized);
+}
+
+.settings-shell [data-slot="button"]:active:not(:focus-visible, :disabled) {
+  transform: scale(.97);
+}
+
+.settings-shell [aria-current="page"] svg {
+  color: var(--primary);
+}
+
+/* Only bridge desktop pointer navigation. Keyboard changes stay immediate. */
+.settings-shell:has(nav button:focus:not(:focus-visible)) .settings-content {
+  transition: opacity var(--motion-fast) var(--ease-emphasized);
+  @starting-style {
+    opacity: .55;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-shell nav button:not([aria-current]):hover svg {
+    color: var(--primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-shell [data-slot="button"] {
+    transition: opacity var(--motion-fast) var(--ease-standard) !important;
+  }
+  .settings-shell [data-slot="button"]:active:not(:focus-visible, :disabled) {
+    transform: none;
+    opacity: .8;
+  }
+}
+
+.setup-sky {
+  background: var(--secondary) url("/assets/folio-options-background-light.png") right center / cover;
+}
+.dark .setup-sky {
+  background-image: url("/assets/folio-space-background.png");
+}
+.setup [aria-current="step"] span {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+.setup button[type="submit"] { min-height: 40px; }
+@media (prefers-reduced-motion: no-preference) {
+  .setup-sky img {
+    transition: opacity var(--motion-base) var(--ease-emphasized), transform var(--motion-base) var(--ease-emphasized);
+    @starting-style { opacity: 0; transform: translateY(6%); }
+  }
+}
+
+.setup { font-family: "Geist Variable", Geist, sans-serif; }
+.settings-content [data-slot="button"] { gap: .5rem; min-height: 36px; }
+.settings-shell .settings-content textarea { min-height: 120px; padding-block: 10px; }
+
+.settings-content :is(input, textarea) { scroll-margin-block-start: 11rem; }
+.settings-content[data-section="skills"] textarea { min-height: 6rem; max-height: 10rem; resize: none; }
+.settings-content[data-section="files"] textarea { field-sizing: fixed; }
+.settings-content :is(button, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.settings-content[data-section="activity"] time { font-variant-numeric: tabular-nums; }
+.settings-content[data-section="activity"] > div > div { padding-block: 1rem; }
+@media (max-width: 40rem) {
+  .settings-shell main > header { flex-wrap: wrap; padding-block: 1rem; }
+  .settings-shell main > header p { display: none; }
+  .setup-sky li { flex-direction: column; }
+}
+
+.settings-shell main > header {
+  background: color-mix(in srgb, var(--background) 40%, transparent);
+  backdrop-filter: blur(5px);
+  gap: 1rem;
+}
+.settings-shell main > header > div:first-child { flex: 1; min-width: 10rem; }
+.settings-shell nav { background-color: color-mix(in srgb, var(--sidebar) 94%, transparent); }
+
+.setup footer { flex-wrap: wrap; }
+
+@font-face {
+  font-family: "Folio Flags";
+  src: url("/locations/flags.woff2") format("woff2");
+  font-display: swap;
+}
+.country-flag { font: 18px/1 "Folio Flags", "Segoe UI Emoji", sans-serif; }
+html:has(.settings-shell, .setup) { overflow-y: auto; scrollbar-gutter: auto; }
+.settings-shell main[data-editor] {
+  --section-gap: clamp(18px, 3.5svh, 36px);
+  --field-gap: clamp(12px, 2svh, 18px);
+  padding-bottom: 1rem;
+}
+.settings-shell main[data-editor] > header {
+  align-items: center;
+  padding-block: var(--section-gap) 18px;
+  margin-bottom: var(--section-gap);
+}
+main[data-editor] h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 600; }
+.personal-editor { grid-column: 1 / -1; display: grid; gap: var(--section-gap); }
+.personal-group, .personal-row, .personal-field {
+  display: grid;
+  min-width: 0;
+  gap: var(--field-gap) 20px;
+}
+.personal-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.personal-row.contact-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.personal-field { gap: 7px; grid-template-columns: minmax(0, 1fr); }
+.settings-shell .personal-field :is([data-slot="input"], [data-slot="input-group"]) {
+  height: 40px;
+  min-height: 40px;
+  border-radius: 8px;
+  background: var(--card);
+}
+.settings-shell .personal-field [data-slot="input-group-control"] {
+  background: transparent;
+  height: 100%;
+  min-width: 0;
+}
+.settings-shell .personal-field [data-slot="button"] { min-height: 32px; min-width: 28px; }
+@media (max-height: 49rem) {
+  .settings-shell:has(main[data-editor]) .settings-planet { display: none; }
+}
+@media (max-height: 43rem) {
+  .settings-shell main[data-editor] { --section-gap: 16px; --field-gap: 10px; }
+  .settings-shell main[data-editor] > header { padding-block: 12px; }
+  main[data-editor] > header p { display: none; }
+  .settings-shell:has(main[data-editor]) nav > div:first-child { margin-bottom: 8px; }
+  .settings-shell:has(main[data-editor]) nav p { margin-top: 6px; }
+}
+@media (max-width: 63.99rem), (max-height: 36rem) {
+  .personal-editor [data-slot="tabs-list"] { height: 48px; }
+  .personal-group { align-content: start; }
+}
+@media (max-width: 63.99rem) {
+  .personal-row, .personal-row.contact-row { grid-template-columns: minmax(0, 1fr); }
+  :is(.settings-shell, .setup) :is([data-slot="input"], [data-slot="input-group"], [data-slot="select-trigger"]) { min-height: 44px; }
+  :is(.settings-shell, .setup) :is(input, textarea) { font-size: 1rem; }
+  .settings-shell main[data-editor] > header { position: static; flex-wrap: wrap; }
+}
+@media (max-width: 32rem) {
+  .settings-shell main[data-editor] > header:has(> div + div) > div:first-child { flex-basis: 100%; }
+}
+.settings-content h2:not(.setup-sky h2, .history-empty h2) {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -.02em;
+}
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+.settings-row > div:first-child { flex: 1 1 20rem; }
+.settings-row p { margin-top: 4px; max-width: 62ch; color: var(--muted-foreground); font-size: .875rem; line-height: 1.5; }
+.settings-content .document-preview { height: clamp(18rem, 100svh - 18rem, 48rem); }
+.settings-content[data-section="skills"] li [data-slot="button"] { min-width: 36px; }
+@media (max-width: 63.99rem) {
+  .settings-content .document-preview { height: 48svh; }
+  .settings-content[data-section="skills"] li button { min-height: 44px; }
+}
+@media (min-width: 64rem) and (max-height: 49rem) {
+  .settings-content[data-section="overview"] > div { gap: 16px; }
+  .settings-content[data-section="overview"] .setup-sky { padding-block: 14px; }
+  .settings-content[data-section="overview"] .setup-sky img { height: 120px; }
+  .settings-content[data-section="overview"] .setup-sky button { margin-top: 12px; }
+}
+@media (min-width: 64rem) and (max-height: 43rem) {
+  .settings-content[data-section="overview"] dl { padding-block: 8px; }
+  .settings-content[data-section="overview"] .setup-sky { padding-block: 10px; }
+  .settings-content[data-section="overview"] .setup-sky img { height: 96px; }
+  .settings-content[data-section="overview"] .divide-y > button { min-height: 40px; }
+  .settings-content[data-section="overview"] .divide-y > div { padding-block: 9px; }
+}

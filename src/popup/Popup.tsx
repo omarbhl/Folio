@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, ChevronRight, FileText, LoaderCircle, Power, RefreshCw, Search, Settings, ShieldCheck, Zap } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowRight, ChevronRight, FileText, LoaderCircle, Power, RefreshCw, Settings, ShieldCheck, Zap } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
+import "./popup.css";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
+
 import { PopupLayout } from "@/layouts/popup-layout";
 import { addProfileActivity } from "../shared/activity";
 import { FolioMark } from "../shared/brand";
@@ -16,20 +17,6 @@ import type { DetectedField, DetectedUploadField, FieldMatch, FillResult, FolioP
 
 type ScanState = "idle" | "scanning" | "ready";
 type FillState = "idle" | "filling" | "success" | "error";
-
-const READY_MESSAGES = [
-  "I found a clean path through this form.",
-  "This page has a few fields Folio can handle.",
-  "Matches are lined up and ready when you are.",
-  "Folio found autofillable fields on this page."
-];
-
-const EMPTY_MESSAGES = [
-  "Nothing to fill here. Folio checked the obvious paths.",
-  "No safe matches on this page yet. Keeping the pen capped.",
-  "Nothing to fill. This page is quiet for now.",
-  "No confident fields found here. Folio is standing down."
-];
 
 const COUNTRY_ALIASES: Record<string, string[]> = {
   "united states": ["US", "USA", "United States of America", "America"],
@@ -50,6 +37,8 @@ const COUNTRY_ALIASES: Record<string, string[]> = {
   brazil: ["BR"]
 };
 
+const demo = import.meta.env.DEV && new URLSearchParams(location.search).has("preview");
+
 export function Popup() {
   const [profile, setProfile] = useState<FolioProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
@@ -57,12 +46,13 @@ export function Popup() {
   const [detectedFields, setDetectedFields] = useState<DetectedField[]>([]);
   const [uploadFields, setUploadFields] = useState<DetectedUploadField[]>([]);
   const [matches, setMatches] = useState<FieldMatch[]>([]);
+  const [review, setReview] = useState(false);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [selectedResumeId, setSelectedResumeId] = useState("");
   const [resumeTagFilter, setResumeTagFilter] = useState("");
   const [status, setStatus] = useState("");
-  const [siteSeed, setSiteSeed] = useState(0);
-  const [messageSeed] = useState(() => Date.now());
+  const [host, setHost] = useState("");
+  const [blocked, setBlocked] = useState(false);
   const [fillState, setFillState] = useState<FillState>("idle");
 
   const isEnabled = profile?.preferences.enabled ?? true;
@@ -96,15 +86,9 @@ export function Popup() {
   }, []);
 
   useEffect(() => {
-    getProfile()
-      .then(setProfile)
+    const load = demo ? import("./preview").then(module => module.profile) : getProfile();
+    load.then(setProfile)
       .finally(() => setLoadingProfile(false));
-  }, []);
-
-  useEffect(() => {
-    getActiveTab()
-      .then((tab) => setSiteSeed(getSiteSeed(tab.url ?? "")))
-      .catch(() => setSiteSeed(Date.now()));
   }, []);
 
   useEffect(() => {
@@ -127,9 +111,21 @@ export function Popup() {
       return;
     }
 
+    setReview(false);
+    setBlocked(false);
     setScanState("scanning");
     setFillState("idle");
     setStatus("");
+    if (demo) {
+      const { fields, uploads } = await import("./preview");
+      setHost("jobs.lever.co");
+      setDetectedFields(fields);
+      setUploadFields(uploads);
+      setMatches(matchFields(fields, profile));
+      setScanState("ready");
+      return;
+    }
+    void getActiveTabHostname().then(setHost).catch(() => setHost(""));
 
     try {
       const [response, uploadResponse] = (await Promise.all([
@@ -139,20 +135,18 @@ export function Popup() {
       const fields = response.fields ?? [];
       const uploads = uploadResponse.fields ?? [];
       const nextMatches = matchFields(fields, profile);
-      const nextFillableMatches = nextMatches.filter(isSafeFillMatch);
       setDetectedFields(fields);
       setUploadFields(uploads);
       setMatches(nextMatches);
       setScanState("ready");
-      setStatus(nextFillableMatches.length === 0 && uploads.length === 0 ? pickMessage(EMPTY_MESSAGES, siteSeed) : pickMessage(READY_MESSAGES, siteSeed));
     } catch (error) {
       setDetectedFields([]);
       setUploadFields([]);
       setMatches([]);
       setScanState("ready");
-      setStatus("Folio cannot inspect this browser page. Try a regular website tab.");
+      setBlocked(true);
     }
-  }, [profile, siteSeed]);
+  }, [profile]);
 
   useEffect(() => {
     if (!loadingProfile && profile && profile.preferences.enabled && scanState === "idle") {
@@ -166,6 +160,12 @@ export function Popup() {
       return;
     }
 
+    setReview(false);
+    if (demo) {
+      setStatus("No form or profile was changed.");
+      setFillState("success");
+      return;
+    }
     const safeMatches = fillableMatches.map((match) => ({
       fieldIndex: match.field.index,
       value: match.value,
@@ -173,7 +173,7 @@ export function Popup() {
     }));
 
     if (safeMatches.length === 0 && (uploadFields.length === 0 || !selectedResume)) {
-      setStatus(pickMessage(EMPTY_MESSAGES, siteSeed + messageSeed));
+      setStatus("No matching fields found.");
       return;
     }
 
@@ -222,11 +222,13 @@ export function Popup() {
       }
       const resumeMessage = resumeResult.filledCount > 0 ? ` Attached ${selectedResume?.fileName || selectedResume?.name}.` : "";
       setStatus(`Filled ${totalFilled} item${totalFilled === 1 ? "" : "s"}.${resumeMessage}`);
-      setFillState("success");
+      const skipped = fieldResult.skippedCount + resumeResult.skippedCount;
+      if (skipped) setStatus(current => current + " " + skipped + " skipped.");
+      setFillState(totalFilled ? "success" : "error");
     } catch (error) {
-      setStatus("Folio could not complete this fill. Your saved profile was not changed.");
+      setStatus("Some fields may have changed. Review the form before trying again.");
       setFillState("error");
-      toast.error("Fill could not be completed");
+
     }
   }
 
@@ -254,7 +256,7 @@ export function Popup() {
       }
     };
     setProfile(nextProfile);
-    await saveProfile(nextProfile);
+    if (!demo) await saveProfile(nextProfile);
 
     if (!enabled) {
       setDetectedFields([]);
@@ -270,389 +272,184 @@ export function Popup() {
   }
 
   function openOptions() {
+    if (import.meta.env.DEV) {
+      window.open("/src/options/index.html", "_blank", "noopener");
+      return;
+    }
     chrome.runtime.openOptionsPage();
   }
 
-  async function refreshPageScan() {
-    if (scanState === "scanning") {
-      return;
-    }
-
-    try {
-      const tab = await getActiveTab();
-      setSiteSeed(getSiteSeed(tab.url ?? ""));
-    } catch {
-      setSiteSeed(Date.now());
-    }
-
-    await scanPage();
+  function manageResumes() {
+    window.open("/src/options/index.html" + (import.meta.env.DEV ? "?settings" : "") + "#files", "_blank", "noopener");
   }
 
-  if (loadingProfile) {
-    return (
-      <PopupLayout className="bg-background text-foreground">
-        <section className="relative grid h-[590px] place-content-center justify-items-center gap-3.5 overflow-hidden p-[18px_18px_16px] text-center [background-image:linear-gradient(to_bottom,color-mix(in_srgb,var(--background)_22%,transparent),color-mix(in_srgb,var(--background)_58%,transparent)),url('/assets/folio-space-background.png')] bg-[length:100%_100%]">
-          <FolioMark className="size-8.5 rounded-[10px]" />
-          <p className="m-0 max-w-[260px] text-xs leading-6 text-muted-foreground">Loading Folio...</p>
-        </section>
-      </PopupLayout>
-    );
-  }
+  if (loadingProfile) return <PopupLayout className="p-6">Opening Folio...</PopupLayout>;
 
   if (!profile) {
     return (
-      <PopupLayout className="bg-background text-foreground">
-        <section className="relative grid h-[590px] place-content-center justify-items-center gap-3.5 overflow-hidden p-[18px_18px_16px] text-center [background-image:linear-gradient(to_bottom,color-mix(in_srgb,var(--background)_22%,transparent),color-mix(in_srgb,var(--background)_58%,transparent)),url('/assets/folio-space-background.png')] bg-[length:100%_100%]">
-          <FolioMark className="size-[60px] rounded-[10px]" />
-          <span className="text-[11px] font-bold tracking-[0.12em] text-brand-violet uppercase">Welcome to Folio</span>
-          <h1 className="m-0 text-2xl tracking-[-0.04em]">Customize once. Apply everywhere.</h1>
-          <p className="m-0 max-w-[260px] text-xs leading-6 text-muted-foreground">Create a local profile once, then use Folio only when you click it.</p>
-          <div className="grid gap-[7px] text-left">
-            <span className="flex items-center gap-[7px] text-[11px] text-muted-foreground">
-              <CheckCircle2 size={14} className="text-success" />
-              Add contact details
-            </span>
-            <span className="flex items-center gap-[7px] text-[11px] text-muted-foreground">
-              <FileText size={14} className="text-success" />
-              Upload resume
-            </span>
-            <span className="flex items-center gap-[7px] text-[11px] text-muted-foreground">
-              <ShieldCheck size={14} className="text-success" />
-              Data stays local
-            </span>
-          </div>
-          <Button onClick={openOptions}>
-            <Settings size={16} />
-            Start setup
-          </Button>
+      <PopupLayout>
+        <div className="popup-sky flex justify-center py-5">
+          <img src="/assets/mascot-waving.png" alt="" className="h-36 object-contain" />
+        </div>
+        <section className="grid gap-4 p-6">
+          <h1 className="text-2xl font-semibold tracking-tight">Welcome to Folio</h1>
+          <p className="text-sm leading-relaxed text-muted-foreground">Save your details once. Fill job applications when you choose, then review before submitting.</p>
+          <Button className="h-11 gap-2" onClick={openOptions}>Set up my profile <ArrowRight /></Button>
+          <PrivacyNote />
         </section>
       </PopupLayout>
     );
   }
 
+  const scanning = isEnabled && scanState !== "ready";
+  const busy = scanning || fillState === "filling";
+  const count = fillableMatches.length;
+  const ready = canFillPage && !blocked && !scanning;
+  const done = fillState === "success";
+  const title = !isEnabled ? "Autofill paused" : scanning ? "Checking page" : blocked ? "Page unavailable"
+    : done ? demo ? "Preview complete" : "Form updated" : fillState === "error" ? "Check the form" : busy ? "Filling form"
+    : ready ? "Ready to fill" : hasResumeUpload ? "Resume needed"
+    : detectedFields.length ? "No matches" : "No form found";
+  const explanation = !isEnabled ? "Turn on Folio to check this page for application fields."
+    : scanning ? "Looking for fields that match your profile."
+    : blocked ? "Open a job application in a regular website tab, then try again."
+    : status || (ready ? "" : hasResumeUpload ? "Add a resume in Documents to fill this upload."
+    : detectedFields.length ? "No fields matched your saved details. Check your profile or try another page."
+    : "Open an application form, then scan again.");
+  const fieldsLabel = count + (count === 1 ? " field" : " fields");
+
+  const showForm = ready && !done;
+  const canReview = showForm && count > 0;
+  const primaryAction = !isEnabled ? () => void toggleExtension(true)
+    : done ? scanPage : ready ? fillFields : hasResumeUpload ? manageResumes
+    : detectedFields.length ? openOptions : scanPage;
+  const primaryText = !isEnabled ? "Enable autofill" : scanning ? "Checking page..." : busy ? "Filling..."
+    : done ? "Scan again" : ready ? count ? "Autofill application" : "Attach resume"
+    : hasResumeUpload ? "Manage resumes" : detectedFields.length ? "Open settings" : "Scan again";
+
   return (
-    <PopupLayout className="bg-background text-foreground">
-      <section className="relative isolate flex h-[590px] flex-col overflow-hidden p-[18px_18px_16px]">
-        {/* Space Background */}
-        <div
-          className="pointer-events-none absolute inset-0 -z-10 bg-[length:100%_100%] [background-image:linear-gradient(to_bottom,color-mix(in_srgb,var(--background)_16%,transparent),color-mix(in_srgb,var(--background)_56%,transparent)),url('/assets/folio-space-background.png')]"
-          aria-hidden="true"
-        />
-
-        {/* Header */}
-        <header className="relative z-10 flex h-[42px] shrink-0 items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <FolioMark className="size-8.5 rounded-[10px]" />
-            <h1 className="m-0 text-[22px] font-[720] tracking-[-0.04em]">Folio</h1>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <HeaderIconButton
-              onClick={() => void refreshPageScan()}
-              disabled={!isEnabled || scanState === "scanning"}
-              label="Refresh page scan"
-            >
-              <RefreshCw className={scanState === "scanning" ? "animate-[popup-spin_700ms_linear_infinite]" : ""} size={17} />
-            </HeaderIconButton>
-            <HeaderIconButton onClick={openOptions} label="Open settings">
-              <Settings size={17} />
-            </HeaderIconButton>
-            <HeaderIconButton
-              onClick={() => void toggleExtension(!isEnabled)}
-              label={isEnabled ? "Turn Folio off" : "Turn Folio on"}
-              className={cn(
-                isEnabled
-                  ? "!border-success !text-success !shadow-[inset_0_0_16px_color-mix(in_srgb,var(--success)_8%,transparent),0_0_14px_color-mix(in_srgb,var(--success)_12%,transparent)]"
-                  : "!border-[color-mix(in_srgb,var(--destructive)_55%,var(--border))] !text-destructive"
-              )}
-            >
-              <Power size={17} />
-            </HeaderIconButton>
-          </div>
-        </header>
-
-        {/* Main Content */}
-        <div
-          key={isEnabled ? "folio-on" : "folio-off"}
-          className="relative flex flex-1 flex-col gap-[9px] min-h-0 animate-[popup-state-enter_var(--motion-slow)_var(--ease-emphasized)_both]"
-        >
-          {isEnabled ? (
-            <>
-              {/* ON Hero */}
-            {/* ON Hero */}
-<section
-  className={cn(
-    "relative shrink-0 flex items-center overflow-visible gap-4",
-    hasResumeUpload ? "h-[130px]" : "h-[140px]"
-  )}
-  aria-labelledby="folio-state-title"
->
-  {/* Mascot */}
-  <div className={cn(
-    "relative flex items-center justify-center flex-none",
-    hasResumeUpload ? "w-[42%]" : "w-auto pl-2"
-  )}>
-    <div
-      className={cn(
-        "absolute -z-10 bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-violet)_34%,transparent),transparent_68%)] blur-[12px]",
-        hasResumeUpload ? "inset-[10%_0_10%_-10%]" : "h-[120px] w-[120px]"
-      )}
-    />
-    <img
-      className={cn(
-        "relative max-w-none object-contain -rotate-2",
-        hasResumeUpload ? "h-[120px] w-auto" : "h-[130px] w-auto"
-      )}
-      src="/assets/folio-mascot.png"
-      alt=""
-    />
-  </div>
-
-  {/* Text */}
-  <div className="flex flex-col justify-center min-w-0">
-    <div className="flex min-h-8.5 w-fit items-center gap-2 rounded-full border border-success bg-[color-mix(in_srgb,var(--card)_72%,transparent)] px-3.5 text-xs whitespace-nowrap">
-      <span className="size-[7px] rounded-full bg-success shadow-[0_0_10px_color-mix(in_srgb,var(--success)_70%,transparent)]" />
-      <span>
-        Folio is <strong className="text-success">ON</strong>
-      </span>
-    </div>
-    <h2 id="folio-state-title" className="m-0 mt-3 text-[25px] leading-[1.05] font-[720] tracking-[-0.045em] whitespace-nowrap">
-      Folio is <span className="text-success">active</span>
-    </h2>
-    <p className="m-0 mt-1 text-xs leading-4.5 text-muted-foreground">
-      Folio checks this page and fills only when you choose.
-    </p>
-  </div>
-</section>
-
-              {/* Controls */}
-              <div className="flex flex-1 flex-col gap-[9px] min-h-0 overflow-hidden">
-                {/* Scan Card */}
-                <button
-                  type="button"
-                  className="flex min-h-[72px] w-full shrink-0 items-center gap-3 rounded-[14px] border border-[color-mix(in_srgb,var(--border)_76%,transparent)] bg-[color-mix(in_srgb,var(--card)_78%,transparent)] px-3.5 py-2.5 text-left text-inherit shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_3%,transparent),0_10px_24px_color-mix(in_srgb,var(--background)_52%,transparent)] [transition:border-color_var(--motion-base)_var(--ease-standard),background-color_var(--motion-base)_var(--ease-standard),transform_var(--motion-fast)_var(--ease-standard)] hover:not-disabled:bg-[color-mix(in_srgb,var(--accent)_70%,transparent)] hover:not-disabled:border-[color-mix(in_srgb,var(--primary)_50%,var(--border))] active:not-disabled:scale-[0.99] disabled:cursor-default disabled:opacity-100"
-                  onClick={() => void refreshPageScan()}
-                  disabled={!isEnabled || scanState === "scanning"}
-                >
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--brand-violet)_30%,var(--border))] bg-[color-mix(in_srgb,var(--brand-violet)_10%,var(--card))] text-brand-violet [&_svg]:size-[21px]">
-                    {scanState === "scanning" ? (
-                      <LoaderCircle className="animate-[popup-spin_700ms_linear_infinite]" />
-                    ) : canFillPage ? (
-                      <CheckCircle2 />
-                    ) : (
-                      <Search />
-                    )}
-                  </span>
-                  <span className="block min-w-0 flex-1">
-                    <strong className="block text-[13px] font-bold text-foreground">
-                      {scanState === "scanning"
-                        ? "Checking this page"
-                        : canFillPage
-                          ? `${fillableMatches.length + uploadFields.length} item${fillableMatches.length + uploadFields.length === 1 ? "" : "s"} ready`
-                          : "No fillable form found"}
-                    </strong>
-                    <small className="mt-1 line-clamp-2 block text-[11px] leading-[1.45] text-muted-foreground">
-                      {!isEnabled
-                        ? "Folio cannot inspect this browser page. Try a regular website tab."
-                        : scanState === "scanning"
-                          ? "Looking for safe field matches…"
-                          : canFillPage
-                            ? `${detectedFields.length} fields detected on this page.`
-                            : status || "Open a regular website tab and refresh."}
-                    </small>
-                  </span>
-                  <ChevronRight className="size-[19px] shrink-0 text-brand-violet" />
-                </button>
-
-                {/* Resume Upload */}
-                {uploadFields.length > 0 && (
-                  <div className="flex w-full flex-col gap-2 rounded-[14px] border border-[color-mix(in_srgb,var(--border)_76%,transparent)] bg-[color-mix(in_srgb,var(--card)_78%,transparent)] px-3.5 py-3 text-left shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_3%,transparent),0_10px_24px_color-mix(in_srgb,var(--background)_52%,transparent)]">
-                    <div>
-                      <Label htmlFor="resume-upload-select" className="text-xs">
-                        Resume upload
-                      </Label>
-                      <p className="mt-[3px] text-[10px] leading-[1.4] text-muted-foreground">
-                        {resumeDocuments.length > 0 ? "Choose which saved CV Folio should attach." : "Add resumes in My files to use this upload path."}
-                      </p>
-                    </div>
-                    {resumeTags.length > 0 && (
-                      <div className="flex flex-wrap gap-[5px]" aria-label="Filter resumes by tag">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          className={cn("rounded-full text-[10px]", !resumeTagFilter && "border-primary text-primary")}
-                          onClick={() => setResumeTagFilter("")}
-                        >
-                          All
-                        </Button>
-                        {resumeTags.map((tag) => (
-                          <Button
-                            key={tag}
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            className={cn("rounded-full text-[10px]", resumeTagFilter === tag && "border-primary text-primary")}
-                            onClick={() => setResumeTagFilter(tag)}
-                          >
-                            {tag}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-                    <Select value={selectedResume?.id ?? ""} onValueChange={setSelectedResumeId} disabled={filteredResumeDocuments.length === 0}>
-                      <SelectTrigger id="resume-upload-select" size="sm" className="w-full bg-background">
-                        <SelectValue placeholder="No saved resumes" />
-                      </SelectTrigger>
-                      {filteredResumeDocuments.length > 0 && (
-                        <SelectContent className="max-w-[320px]">
-                          <SelectGroup>
-                            {filteredResumeDocuments.map((document) => (
-                              <SelectItem key={document.id} value={document.id}>
-                                {getResumeLabel(document)}
-                              </SelectItem>
-                            ))}
-                          </SelectGroup>
-                        </SelectContent>
-                      )}
-                    </Select>
-                  </div>
-                )}
-
-                {/* Overwrite Switch */}
-                <div className="flex min-h-[72px] w-full shrink-0 items-center gap-3 rounded-[14px] border border-[color-mix(in_srgb,var(--border)_76%,transparent)] bg-[color-mix(in_srgb,var(--card)_78%,transparent)] px-3.5 py-2.5 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_3%,transparent),0_10px_24px_color-mix(in_srgb,var(--background)_52%,transparent)] [&_[data-slot=switch]]:size-auto [&_[data-slot=switch]]:h-6 [&_[data-slot=switch]]:w-[42px] [&_[data-slot=switch]]:shrink-0 [&_[data-slot=switch]]:border-border [&_[data-slot=switch]]:bg-input [&_[data-slot=switch][data-state=checked]]:bg-success [&_[data-slot=switch-thumb]]:size-5">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--brand-violet)_30%,var(--border))] bg-[color-mix(in_srgb,var(--brand-violet)_10%,var(--card))] text-brand-violet [&_svg]:size-[21px]">
-                    <ShieldCheck />
-                  </span>
-                  <label htmlFor="overwrite-existing" className="block min-w-0 flex-1">
-                    <strong className="block text-[13px] font-bold text-foreground">Replace existing answers</strong>
-                    <small className="mt-1 line-clamp-2 block text-[11px] leading-[1.45] text-muted-foreground">
-                      Leave off to protect fields that already contain text.
-                    </small>
-                  </label>
-                  <Switch id="overwrite-existing" checked={overwriteExisting} onCheckedChange={setOverwriteExisting} aria-label="Replace existing answers" />
-                </div>
-
-                {/* Spacer */}
-                <div className="flex-1 min-h-0" />
-              </div>
-            </>
-          ) : (
-            /* OFF Hero — fills available space and centers */
-            <div className="flex flex-1 flex-col items-center justify-center gap-5">
-              <div className="relative flex h-[240px] w-full items-center justify-center">
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="h-[180px] w-[180px] bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-violet)_34%,transparent),transparent_68%)] blur-[16px]" />
-                </div>
-                <img
-                  className="relative h-full w-auto object-contain"
-                  src="/assets/folio-mascot-sleeping.png"
-                  alt=""
-                />
-              </div>
-              <div className="flex flex-col items-center gap-2 text-center">
-                <div className="flex min-h-8.5 items-center gap-2 rounded-full border border-destructive bg-[color-mix(in_srgb,var(--card)_72%,transparent)] px-3.5 text-xs whitespace-nowrap">
-                  <span className="size-[7px] rounded-full bg-destructive shadow-[0_0_10px_color-mix(in_srgb,var(--destructive)_70%,transparent)]" />
-                  <span>
-                    Folio is <strong className="text-destructive">OFF</strong>
-                  </span>
-                </div>
-                <h2 className="m-0 text-[25px] leading-[1.05] font-[720] tracking-[-0.045em]">
-                  Folio is <span className="text-destructive">paused</span>
-                </h2>
-                <p className="m-0 max-w-[240px] text-xs leading-4.5 text-muted-foreground">
-                  Turn Folio on when you want to check this page and fill forms.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Fill / Toggle Button (always at bottom) */}
-          <div className="shrink-0">
-            <Button
-              className={cn(
-                "motion-press !h-[54px] !w-full !rounded-xl !border !text-base !font-bold !text-foreground [transition:filter_var(--motion-base)_var(--ease-standard)] hover:not-disabled:!filter-[brightness(1.08)_saturate(1.08)] disabled:!opacity-[0.72] disabled:!filter-[saturate(0.72)]",
-                isEnabled
-                  ? "!border-[color-mix(in_srgb,var(--primary)_62%,var(--border))] !bg-[linear-gradient(135deg,var(--brand-violet),color-mix(in_srgb,var(--primary)_72%,var(--brand-violet)))] !shadow-[0_10px_24px_color-mix(in_srgb,var(--brand-violet)_28%,transparent),inset_0_1px_0_color-mix(in_srgb,var(--foreground)_22%,transparent)]"
-                  : "!border-[color-mix(in_srgb,var(--destructive)_72%,var(--border))] !bg-[linear-gradient(135deg,var(--destructive),color-mix(in_srgb,var(--destructive)_62%,var(--brand-violet)))] !shadow-[0_10px_24px_color-mix(in_srgb,var(--destructive)_24%,transparent),inset_0_1px_0_color-mix(in_srgb,var(--foreground)_22%,transparent)]"
-              )}
-              onClick={isEnabled ? fillFields : () => void toggleExtension(true)}
-              disabled={isEnabled && (!canFillPage || fillState === "filling")}
-            >
-              <span className="inline-flex items-center gap-2">
-                {!isEnabled ? (
-                  <Power size={20} />
-                ) : fillState === "filling" ? (
-                  <LoaderCircle className="animate-[popup-spin_700ms_linear_infinite]" size={20} />
-                ) : fillState === "success" ? (
-                  <CheckCircle2 size={20} />
-                ) : (
-                  <Zap size={20} />
-                )}
-                <span>
-                  {!isEnabled
-                    ? "Turn Folio on"
-                    : fillState === "filling"
-                      ? "Filling fields…"
-                      : fillState === "success"
-                        ? "Filled successfully"
-                        : "Fill matched fields"}
-                </span>
-              </span>
+    <PopupLayout>
+      <div className="flight">
+        <header className="flex items-center">
+          <FolioMark className="size-8" />
+          <strong className="mr-auto ml-2 text-[25px] font-bold tracking-tight">Folio</strong>
+          {isEnabled && (
+            <Button variant="ghost" size="icon" aria-label="Scan again" title="Scan again" disabled={busy} onClick={scanPage}>
+              <RefreshCw className={scanning ? "motion-safe:animate-spin" : ""} />
             </Button>
-          </div>
-
-          {/* Error Message */}
-          {fillState === "error" && (
-            <div
-              className="flex w-full shrink-0 items-center gap-2 rounded-[10px] border border-[color-mix(in_srgb,var(--destructive)_30%,var(--border))] bg-[color-mix(in_srgb,var(--destructive)_10%,var(--card))] px-2.5 py-2 text-left text-[11px] leading-[1.4] text-destructive"
-              role="alert"
-            >
-              <AlertCircle size={15} />
-              <span>{status}</span>
-            </div>
           )}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Settings and autofill controls" title="Settings">
+                <Settings />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content align="end" sideOffset={4} className="popup-actions z-50 rounded-xl border bg-popover p-1 text-sm text-popover-foreground shadow-lg">
+                <DropdownMenu.Item onSelect={openOptions}><Settings />Open settings</DropdownMenu.Item>
+                <DropdownMenu.Item disabled={busy} onSelect={() => void toggleExtension(!isEnabled)}>
+                  <Power />{isEnabled ? "Pause autofill" : "Enable autofill"}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </header>
+        <div className="flight-summary">
+          <div className="relative z-10 min-w-0">
+            {host && (
+              <p className="site-line" title={demo ? "Example site for this preview" : host}>
+                <span className={isEnabled && !blocked ? "bg-success" : "bg-muted-foreground"} />
+                <span className="truncate">{host}</span>
+              </p>
+            )}
+            <h1 aria-live="polite">{title}</h1>
+            {canReview && (
+              <div className="matches">
+                <span>{fieldsLabel} matched</span>
+                <button type="button" aria-expanded={review} aria-controls="matched-details"
+                  onClick={() => setReview(!review)}>
+                  {review ? "Hide" : "Review"}<ChevronRight aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="flight-art" aria-hidden="true">
+            <img src={isEnabled && (ready || scanning) ? "/assets/folio-mascot.png" : "/assets/folio-mascot-sleeping.png"} alt="" />
+          </div>
         </div>
+      </div>
+      <section className="popup-controls">
+        {explanation && <p role="status" className="mb-4 text-sm leading-relaxed break-words text-muted-foreground">{explanation}</p>}
+        {canReview && (
+          <dl hidden={!review} id="matched-details" className="mb-4 max-h-40 divide-y overflow-auto rounded-xl border bg-secondary px-3 text-sm">
+            {fillableMatches.map(({ field, value }) => (
+              <div key={field.index} className="py-2">
+                <dt className="text-xs break-words text-muted-foreground">{field.labelText || field.ariaLabel || field.name || field.placeholder || "Field " + (field.index + 1)}</dt>
+                <dd className="break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {showForm && hasResumeUpload && (
+          <div className="resume-picker">
+            <div className="mb-2 flex items-center justify-between">
+              <Label htmlFor="resume-upload-select">Resume</Label>
+              <button className="manage" type="button" onClick={manageResumes}>Manage</button>
+            </div>
+            {resumeTags.length > 0 && resumeDocuments.length > 1 && resumeTags.some(tag => !resumeDocuments.every(doc => doc.tags.includes(tag))) && (
+              <div className="mb-2 flex gap-1 overflow-auto" aria-label="Filter resumes">
+                {["", ...resumeTags].map(tag => (
+                  <Button key={tag} aria-pressed={resumeTagFilter === tag} variant={resumeTagFilter === tag ? "secondary" : "ghost"}
+                    disabled={busy} size="sm" onClick={() => setResumeTagFilter(tag)}>{tag || "All"}</Button>
+                ))}
+              </div>
+            )}
+            {selectedResume ? (
+              <Select value={selectedResume.id} disabled={busy} onValueChange={setSelectedResumeId}>
+                <SelectTrigger id="resume-upload-select" title={selectedResume.fileName}>
+                  <FileText className="size-6 text-primary" strokeWidth={1.65} />
+                  <span className="grid min-w-0 flex-1 text-left">
+                    <SelectValue>{getResumeLabel(selectedResume)}</SelectValue>
+                    <span className="text-xs font-normal text-muted-foreground">{fileDetails(selectedResume)}</span>
+                  </span>
+                </SelectTrigger>
+                <SelectContent className="max-w-[350px]" position="popper">
+                  <SelectGroup>
+                    {filteredResumeDocuments.map(doc => (
+                      <SelectItem key={doc.id} value={doc.id} className="min-h-10 break-all">{getResumeLabel(doc)}</SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            ) : <Button variant="outline" className="h-11 w-full" id="resume-upload-select" onClick={manageResumes}>Add a resume</Button>}
+          </div>
+        )}
+        {canReview && (
+          <div className="overwrite-row">
+            <Label htmlFor="overwrite" className="text-sm font-medium">Replace existing answers</Label>
+            <Switch id="overwrite" checked={overwriteExisting} disabled={busy} onCheckedChange={setOverwriteExisting} />
+          </div>
+        )}
+        <Button className="fill-action" disabled={busy} onClick={primaryAction}>
+          {busy ? <LoaderCircle className="motion-safe:animate-spin" /> : showForm ? <Zap /> : null}
+          {primaryText}
+        </Button>
+        <PrivacyNote />
       </section>
     </PopupLayout>
   );
 }
 
-/* ------------------------------------------------------------------ */
-// Helper component for header icon buttons
-function HeaderIconButton({
-  children,
-  onClick,
-  disabled,
-  label,
-  className
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  label: string;
-  className?: string;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className={cn(
-        "!size-8.5 !rounded-full !border-border !bg-[color-mix(in_srgb,var(--card)_42%,transparent)] !p-0 !text-muted-foreground [transition:color_var(--motion-base)_var(--ease-standard),background-color_var(--motion-base)_var(--ease-standard),border-color_var(--motion-base)_var(--ease-standard),transform_var(--motion-fast)_var(--ease-standard)] hover:!bg-accent hover:!text-foreground active:not-disabled:scale-[0.94] [&_svg]:!size-[17px]",
-        className
-      )}
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-    >
-      {children}
-    </Button>
-  );
+function PrivacyNote() {
+  return <p className="flex items-center justify-center gap-2 text-[13px] text-muted-foreground"><ShieldCheck size={16} />You review before submitting</p>;
 }
 
-/* ------------------------------------------------------------------ */
-// Utilities
+function fileDetails(doc: ProfileDocument) {
+  const type = doc.fileName.split(".").pop()?.toUpperCase() || "File";
+  if (!doc.size) return type;
+  const size = doc.size >= 1048576 ? (doc.size / 1048576).toFixed(1) + " MB" : Math.ceil(doc.size / 1024) + " KB";
+  return type + " · " + size;
+}
 
 async function sendTabMessage(message: unknown, injectContentScript = false): Promise<unknown> {
   const tab = await getActiveTab();
@@ -675,14 +472,6 @@ async function getActiveTab(): Promise<ChromeTab> {
   return tab;
 }
 
-function getSiteSeed(url: string): number {
-  try {
-    return Array.from(new URL(url).hostname).reduce((total, character) => total + character.charCodeAt(0), 0);
-  } catch {
-    return Date.now();
-  }
-}
-
 async function getActiveTabHostname(): Promise<string> {
   const tab = await getActiveTab();
   if (!tab.url) {
@@ -694,10 +483,6 @@ async function getActiveTabHostname(): Promise<string> {
   } catch {
     return "";
   }
-}
-
-function pickMessage(messages: string[], seed: number): string {
-  return messages[Math.abs(seed) % messages.length];
 }
 
 function getDropdownAlternatives(match: FieldMatch, profile: FolioProfile | null): string[] | undefined {
@@ -721,7 +506,8 @@ function getCommonCountryAliases(value: string): string[] {
 }
 
 function getResumeLabel(document: ProfileDocument): string {
-  return document.name || document.fileName || "Resume";
+  const base = document.fileName.replace(/\.[^.]+$/, "");
+  return document.name && document.name !== base ? document.name : document.fileName || "Resume";
 }
 
 function getDocumentTags(documents: ProfileDocument[]): string[] {
