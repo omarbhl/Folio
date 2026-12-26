@@ -1,3 +1,5 @@
+import { Profiles } from "./Profiles";
+import { ProfileSwitcher } from "@/shared/ProfileSwitcher";
 import { DocumentLibrary } from "./DocumentLibrary";
 import { ImportProfile } from "./ImportProfile";
 import { useEffect, useMemo, useState } from "react";
@@ -52,7 +54,11 @@ import {
   clearFolioData,
   clearOnboardingDraft,
   getOnboardingDraft,
-  getProfile,
+  getSession,
+  manageProfile,
+  setEnabled,
+  type ProfileIndex,
+  type ProfileAction,
   getThemeMode,
   saveOnboardingDraft,
   saveProfile,
@@ -84,13 +90,18 @@ const CHROME_WEB_STORE_URL = "https://chromewebstore.google.com/detail/cihiibkhf
 /* ------------------------------------------------------------------ */
 
 export function OptionsPage() {
+  const [index, setIndex] = useState<ProfileIndex>();
+  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [create, setCreate] = useState(location.hash === "#create-profile");
+  const entry = index?.entries.find(item => item.id === index.activeId);
   // Profile & UI State
   const [profile, setProfile] = useState<FolioProfile>(defaultProfile);
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [hasSavedProfile, setHasSavedProfile] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState(JSON.stringify(defaultProfile));
   const [themeMode, setThemeMode] = useState<ThemeMode>("auto");
-  const [activeSection, setActiveSection] = useState<SectionId>(location.hash === "#files" ? "files" : previewSettings ? "personal" : "overview");
+  const [activeSection, setActiveSection] = useState<SectionId>(create || location.hash === "#profiles" ? "profiles" : location.hash === "#files" ? "files" : previewSettings ? "personal" : "overview");
   const [editorVersion, setEditorVersion] = useState(0);
   const [pendingSection, setPendingSection] = useState<SectionId | null>(null);
 
@@ -143,10 +154,11 @@ export function OptionsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getProfile(), getOnboardingDraft()]).then(([storedProfile, onboardingDraft]) => {
+    Promise.all([getSession(), getOnboardingDraft()]).then(([{ profile: storedProfile, index }, onboardingDraft]) => {
       if (cancelled) return;
       setHasSavedProfile(Boolean(storedProfile));
       if (storedProfile) {
+        setIndex(index);
         setProfile(storedProfile);
         setSavedSnapshot(JSON.stringify(storedProfile));
       } else if (onboardingDraft && !previewSettings) {
@@ -158,7 +170,7 @@ export function OptionsPage() {
         setSavedSnapshot(JSON.stringify(defaultProfile));
       }
       setHasLoadedProfile(true);
-    });
+    }).catch(() => !cancelled && setLoadError(true));
     return () => {
       cancelled = true;
     };
@@ -210,23 +222,83 @@ export function OptionsPage() {
     });
   }
 
-  async function handleSave() {
-    const nextProfile = addProfileActivity(profile, "profileUpdated", "Saved profile changes");
-    try {
-      await saveProfile(nextProfile);
-    } catch {
-      toast.error("Could not save changes. Check your browser storage and try again.");
+  function installSession(index: ProfileIndex, next: FolioProfile) {
+    setIndex(index);
+    setProfile(next);
+    setSavedSnapshot(JSON.stringify(next));
+    setHasSavedProfile(true);
+    setEditorVersion(value => value + 1);
+    setResumeUploadError("");
+  }
+
+  // A dirty editor stays bound to its original ID even if the popup switches.
+  useEffect(() => {
+    if (!index || isDirty || busy || isUploadingResume) return;
+    let cancelled = false;
+    function refresh() {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      void getSession().then(session => {
+        if (cancelled) return;
+        if (!session.profile) location.reload();
+        else if (JSON.stringify(session.index) !== JSON.stringify(index) ||
+          JSON.stringify(session.profile.metrics) !== JSON.stringify(profile.metrics)) {
+          installSession(session.index, session.profile);
+        }
+      }).catch(() => toast.error("Could not refresh your profiles."));
+    }
+    window.addEventListener("storage", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [index, isDirty, busy, isUploadingResume, profile.metrics]);
+
+  async function runAction(action: ProfileAction) {
+    if (busy || isUploadingResume || isDirty) {
+      toast("Save or discard your changes before switching profiles.");
       return false;
     }
-    setProfile(current => current === profile ? nextProfile : current);
-    setHasSavedProfile(true);
-    setSavedSnapshot(JSON.stringify(nextProfile));
-    toast.success("Profile saved", { description: "Your changes are stored in this browser." });
-    return true;
+    setBusy(true);
+    try {
+      const session = await manageProfile(action);
+      installSession(session.index, session.profile);
+      if (action.type === "create" || action.type === "duplicate") setActiveSection("personal");
+      toast.success(action.type === "delete" ? "Profile deleted" : action.type === "edit" ? "Profile updated" :
+        "Switched to " + session.index.entries.find(item => item.id === session.index.activeId)?.name);
+      return true;
+    } catch {
+      toast.error("Could not update profiles. Check the profile name and available browser storage.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSave() {
+    setBusy(true);
+    try {
+      const saved = await saveProfile(entry, addProfileActivity(profile, "profileUpdated", "Saved profile changes"));
+      if (entry && entry.id !== saved.index.activeId) {
+        toast("Saved changes to " + entry.name + ". The popup is using a different profile.");
+      }
+      setIndex({ ...saved.index, activeId: entry?.id ?? saved.index.activeId });
+      setProfile(current => current === profile ? saved.profile : current);
+      setHasSavedProfile(true);
+      setSavedSnapshot(JSON.stringify(saved.profile));
+      if (!entry || entry.id === saved.index.activeId) toast.success("Profile saved", { description: "Your changes are stored in this browser." });
+      return true;
+    } catch {
+      toast.error("Could not save. Check for edits in another tab or low browser storage.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
   }
 
   function requestSectionChange(nextSection: SectionId) {
-    if (nextSection === activeSection) return;
+    if (isUploadingResume || busy || nextSection === activeSection) return;
     if (isDirty) {
       setPendingSection(nextSection);
       return;
@@ -249,22 +321,22 @@ export function OptionsPage() {
   }
 
   async function handleExport() {
-    const json = await exportProfile();
+    if (!entry) return;
+    const json = await exportProfile(entry.id).catch(() => null);
+    if (!json) return toast.error("Could not export this profile.");
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "folio-profile.json";
+    link.download = "folio-" + entry.name.replace(/[^\p{L}\p{N}-]+/gu, "-") + ".json";
     link.click();
     URL.revokeObjectURL(url);
     toast.success("Profile exported.");
   }
 
-  async function applyImport(imported: FolioProfile) {
-    await saveProfile(imported);
-    setProfile(imported);
-    setSavedSnapshot(JSON.stringify(imported));
-    setHasSavedProfile(true);
+  async function applyImport(imported: FolioProfile, backup: boolean) {
+    const saved = await saveProfile(entry, imported, backup);
+    installSession({ ...saved.index, activeId: entry?.id ?? saved.index.activeId }, saved.profile);
     setActiveSection("overview");
     toast.success("Profile imported", { description: "Check your details before using autofill." });
     await clearOnboardingDraft().catch(() => toast.error("Could not clear the old setup draft."));
@@ -351,6 +423,7 @@ export function OptionsPage() {
       toast.error("Could not clear your data. Please try again.");
       return;
     }
+    setIndex(undefined);
     setProfile(defaultProfile);
     setThemeMode("auto");
     setOnboardingStep(0);
@@ -359,12 +432,13 @@ export function OptionsPage() {
     setHasSavedProfile(false);
     setSavedSnapshot(JSON.stringify(defaultProfile));
     setDeleteAllDialogOpen(false);
-    toast.success("All data deleted", { description: "Your local profile has been cleared." });
+    toast.success("All data deleted", { description: "All local profiles have been cleared." });
   }
 
   /* ------------------------------------------------------------------ */
   // Render
   /* ------------------------------------------------------------------ */
+  if (loadError) return <p role="alert" className="p-6">Folio couldn't open your saved profiles. Reload to try again.</p>;
   if (!hasLoadedProfile) return null;
 
   const themePicker = (
@@ -435,7 +509,14 @@ export function OptionsPage() {
         </>
       ) : (
         <>
-          <SettingsNav active={activeSection} onChange={requestSectionChange} />
+          <SettingsNav active={activeSection} onChange={requestSectionChange}
+            switcher={index && <ProfileSwitcher index={index} disabled={busy || isUploadingResume}
+              onSwitch={id => void runAction({ type: "switch", id })}
+              onManage={start => {
+                if (isDirty) return requestSectionChange("profiles");
+                setCreate(start);
+                requestSectionChange("profiles");
+              }} />} />
           <main data-editor={activeSection}
             className="mx-auto w-full min-w-0 max-w-6xl px-5 pb-16 sm:px-8 lg:px-12 xl:px-16">
             <header className="sticky top-0 z-10 mb-7 flex items-start justify-between gap-3 border-b bg-background py-6 md:pt-10">
@@ -451,17 +532,23 @@ export function OptionsPage() {
                   toast("Unsaved changes discarded.");
                   setEditorVersion(value => value + 1);
                 }}>Discard</Button>
-                <Button className="h-10 gap-2 px-4" onClick={() => void handleSave()}>
+                <Button className="h-10 gap-2 px-4" disabled={busy || isUploadingResume} onClick={() => void handleSave()}>
                   <Save />Save changes
                 </Button>
                 </div>
-              ) : hasSavedProfile && activeSection !== "overview" && activeSection !== "personal" && (
+              ) : hasSavedProfile && activeSection !== "profiles" && activeSection !== "overview" && activeSection !== "personal" && (
                 <span className="flex min-h-10 items-center gap-2 text-sm font-medium">
                   <CheckCircle2 className="size-5 text-success" />Saved
                 </span>
               )}
             </header>
               <div key={activeSection + editorVersion} data-section={activeSection} className="settings-content grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+                {activeSection === "profiles" && (index
+                  ? <Profiles index={index} onAction={runAction} busy={busy} create={create} onClose={() => {
+                      setCreate(false);
+                      if (location.hash === "#create-profile") history.replaceState(null, "", "#profiles");
+                    }} />
+                  : <p>Save your first profile to manage profiles.</p>)}
                 {/* Overview */}
                 {activeSection === "overview" && (
                   <div className="col-span-full grid gap-6">
@@ -558,12 +645,24 @@ export function OptionsPage() {
                       {themePicker}
                     </div>
                     <div className="flex items-center justify-between gap-4 py-6">
-                      <div><Label htmlFor="enabled" className="text-base font-semibold">Enable autofill</Label>
+                      <div><Label htmlFor="enabled" className="text-base font-semibold">Enable autofill for all profiles</Label>
                         <p className="mt-1 text-sm text-muted-foreground">Folio checks the current page when you open the popup. You choose when to fill.</p></div>
                       <Switch id="enabled" checked={profile.preferences.enabled}
-                        onCheckedChange={enabled => setProfile(current => ({
-                          ...current, preferences: { ...current.preferences, enabled }
-                        }))} />
+                        disabled={busy} onCheckedChange={async enabled => {
+                          if (!entry) return;
+                          setBusy(true);
+                          try {
+                            await setEnabled(enabled);
+                            const next = { ...profile, preferences: { ...profile.preferences, enabled } };
+                            setProfile(next);
+                            setSavedSnapshot(JSON.stringify(next));
+                            setIndex(current => current && { ...current, enabled });
+                          } catch {
+                            toast.error("Could not update autofill.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }} />
                     </div>
                     <div className="flex flex-wrap gap-3 pt-6">
                       <Button
@@ -607,7 +706,7 @@ export function OptionsPage() {
                     <section className="settings-row border-t border-destructive/30 pt-6">
                       <div>
                         <h2>Delete local data</h2>
-                        <p>Permanently remove your profile, documents and activity from this browser. This cannot be undone.</p>
+                        <p>Permanently remove all profiles, documents and activity from this browser. This cannot be undone.</p>
                       </div>
                       <Button variant="destructive" className="h-10" onClick={() => setDeleteAllDialogOpen(true)}>
                         <Trash2 />Delete all my data
@@ -640,7 +739,7 @@ export function OptionsPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete all Folio data?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This will permanently remove your profile, resumes, settings, and all stored data from this browser. This action cannot be undone.
+                  This will permanently remove all profiles, resumes, settings, and all stored data from this browser. This action cannot be undone.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

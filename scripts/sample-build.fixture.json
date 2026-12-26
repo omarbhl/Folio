@@ -1,0 +1,296 @@
+[
+  {
+    "entry": {
+      "id": "c1738126-3589-4f6e-889c-706f10f44d1d",
+      "name": "Product Designer (Sample)",
+      "avatar": "Design",
+      "color": "Violet",
+      "revision": 1
+    },
+    "profile": {
+      "metadata": {
+        "appVersion": "1.1.0",
+        "profileVersion": 2,
+        "createdAt": "2026-12-26T11:45:41.332Z",
+        "updatedAt": "2026-12-26T11:45:41.332Z"
+      },
+      "personal": {
+        "firstName": "Alex",
+        "lastName": "Rivera",
+        "fullName": "Alex Rivera",
+        "email": "alex@example.com",
+        "phone": "+1 202 555 0140",
+        "address": "",
+        "city": "Toronto",
+        "country": "Canada",
+        "countryCode": "CA",
+        "region": "",
+        "postalCode": "",
+        "linkedin": "",
+        "github": "",
+        "portfolio": "https://example.com/Alex"
+      },
+      "education": [
+        {
+          "school": "Example University",
+          "degree": "Bachelor",
+          "fieldOfStudy": "Design",
+          "current": false,
+          "startDate": "2017-09",
+          "endDate": "2021-06",
+          "description": ""
+        }
+      ],
+      "experience": [
+        {
+          "company": "Studio North",
+          "title": "Product Designer",
+          "location": "",
+          "startDate": "2022-03",
+          "endDate": "",
+          "current": true,
+          "description": ""
+        }
+      ],
+      "skills": [
+        "Figma",
+        "Prototyping",
+        "Research"
+      ],
+      "documents": [
+        {
+          "id": "sample-0",
+          "name": "Product Designer",
+          "type": "resume",
+          "tags": [
+            "Product Designer"
+          ],
+          "fileName": "Alex-Product-Designer.txt",
+          "mimeType": "text/plain",
+          "size": 87,
+          "content": "Alex Rivera\nProduct Designer\nalex@example.com\nStudio North\nFigma, Prototyping, Research",
+          "contentKind": "text",
+          "createdAt": "2026-12-26T10:45:41.333Z",
+          "updatedAt": "2026-12-26T10:45:41.333Z",
+          "usageCount": 1,
+          "lastUsedAt": "2026-12-26T10:45:41.333Z"
+        }
+      ],
+      "metrics": {
+        "totalFormsFilled": 1,
+        "totalFieldsFilled": 8,
+        "lastAutofillAt": "2026-12-26T10:45:41.333Z",
+        "activityLog": [
+          {
+            "id": "sample-0",
+            "kind": "formFilled",
+            "label": "Autofilled 8 items on careers.example.com",
+            "createdAt": "2026-12-26T10:45:41.333Z"
+          }
+        ]
+      },
+      "preferences": {
+        "enabled": true,
+        "countryAliases": [],
+        "cityAliases": [],
+        "defaultResumeId": "sample-0"
+      }
+    }
+  },
+  {
+    "entry": {
+      "id": "a937ffc6-7e2a-4757-98b9-5ebd4faf1244",
+      "name": "Software Engineer (Sample)",
+      "avatar": "Code",
+      "color": "Blue",
+      "revision": 1
+    },
+    "profile": {
+      "metadata": {
+        "appVersion": "1.1.0",
+        "profileVersion": 2,
+        "createdAt": "2026-12-26T11:45:41.332Z",
+        "updatedAt": "2026-12-26T11:45:41.332Z"
+      },
+      "personal": {
+        "firstName": "Sam",
+        "lastName": "Chen",
+        "fullName": "Sam Chen",
+        "email": "sam@example.com",
+        "phone": "+1 202 555 0141",
+        "address": "",
+        "city": "Toronto",
+        "country": "Canada",
+        "countryCode": "CA",
+        "region": "",
+        "postalCode": "",
+        "linkedin": "",
+        "github": "",
+        "portfolio": "https://example.com/Sam"
+      },
+      "education": [
+        {
+          "school": "Example University",
+          "degree": "Bachelor",
+          "fieldOfStudy": "Computer Science",
+          "current": false,
+          "startDate": "2017-09",
+          "endDate": "2021-06",
+          "description": ""
+        }
+      ],
+      "experience": [
+        {
+          "company": "Birch Labs",
+          "title": "Software Engineer",
+          "location": "",
+          "startDate": "2022-03",
+          "endDate": "",
+          "current": true,
+          "description": ""
+        }
+      ],
+      "skills": [
+        "TypeScript",
+        "React",
+        "Node.js"
+      ],
+      "documents": [
+        {
+          "id": "sample-1",
+          "name": "Software Engineer",
+          "type": "resume",
+          "tags": [
+            "Software Engineer"
+          ],
+          "fileName": "Sam-Software-Engineer.txt",
+          "mimeType": "text/plain",
+          "size": 80,
+          "content": "Sam Chen\nSoftware Engineer\nsam@example.com\nBirch Labs\nTypeScript, React, Node.js",
+          "contentKind": "text",
+          "createdAt": "2026-12-26T09:45:41.333Z",
+          "updatedAt": "2026-12-26T09:45:41.333Z",
+          "usageCount": 2,
+          "lastUsedAt": "2026-12-26T09:45:41.333Z"
+        }
+      ],
+      "metrics": {
+        "totalFormsFilled": 2,
+        "totalFieldsFilled": 16,
+        "lastAutofillAt": "2026-12-26T09:45:41.333Z",
+        "activityLog": [
+          {
+            "id": "sample-1",
+            "kind": "formFilled",
+            "label": "Autofilled 8 items on careers.example.com",
+            "createdAt": "2026-12-26T09:45:41.333Z"
+          }
+        ]
+      },
+      "preferences": {
+        "enabled": true,
+        "countryAliases": [],
+        "cityAliases": [],
+        "defaultResumeId": "sample-1"
+      }
+    }
+  },
+  {
+    "entry": {
+      "id": "8c8af9a2-7065-407c-99b0-31db9a450b54",
+      "name": "Data Analyst (Sample)",
+      "avatar": "Initials",
+      "color": "Teal",
+      "revision": 1
+    },
+    "profile": {
+      "metadata": {
+        "appVersion": "1.1.0",
+        "profileVersion": 2,
+        "createdAt": "2026-12-26T11:45:41.332Z",
+        "updatedAt": "2026-12-26T11:45:41.332Z"
+      },
+      "personal": {
+        "firstName": "Nora",
+        "lastName": "Patel",
+        "fullName": "Nora Patel",
+        "email": "nora@example.com",
+        "phone": "+1 202 555 0142",
+        "address": "",
+        "city": "Toronto",
+        "country": "Canada",
+        "countryCode": "CA",
+        "region": "",
+        "postalCode": "",
+        "linkedin": "",
+        "github": "",
+        "portfolio": "https://example.com/Nora"
+      },
+      "education": [
+        {
+          "school": "Example University",
+          "degree": "Bachelor",
+          "fieldOfStudy": "Statistics",
+          "current": false,
+          "startDate": "2017-09",
+          "endDate": "2021-06",
+          "description": ""
+        }
+      ],
+      "experience": [
+        {
+          "company": "Meridian Analytics",
+          "title": "Data Analyst",
+          "location": "",
+          "startDate": "2022-03",
+          "endDate": "",
+          "current": true,
+          "description": ""
+        }
+      ],
+      "skills": [
+        "SQL",
+        "Python",
+        "Tableau"
+      ],
+      "documents": [
+        {
+          "id": "sample-2",
+          "name": "Data Analyst",
+          "type": "resume",
+          "tags": [
+            "Data Analyst"
+          ],
+          "fileName": "Nora-Data-Analyst.txt",
+          "mimeType": "text/plain",
+          "size": 80,
+          "content": "Nora Patel\nData Analyst\nnora@example.com\nMeridian Analytics\nSQL, Python, Tableau",
+          "contentKind": "text",
+          "createdAt": "2026-12-26T08:45:41.333Z",
+          "updatedAt": "2026-12-26T08:45:41.333Z",
+          "usageCount": 3,
+          "lastUsedAt": "2026-12-26T08:45:41.333Z"
+        }
+      ],
+      "metrics": {
+        "totalFormsFilled": 3,
+        "totalFieldsFilled": 24,
+        "lastAutofillAt": "2026-12-26T08:45:41.333Z",
+        "activityLog": [
+          {
+            "id": "sample-2",
+            "kind": "formFilled",
+            "label": "Autofilled 8 items on careers.example.com",
+            "createdAt": "2026-12-26T08:45:41.333Z"
+          }
+        ]
+      },
+      "preferences": {
+        "enabled": true,
+        "countryAliases": [],
+        "cityAliases": [],
+        "defaultResumeId": "sample-2"
+      }
+    }
+  }
+]

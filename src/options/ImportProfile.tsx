@@ -8,7 +8,7 @@ import { prepareImport, resumePrompt } from "./profileImport";
 
 export function ImportProfile({ profile, onImport }: {
   profile: FolioProfile;
-  onImport: (profile: FolioProfile) => Promise<void>;
+  onImport: (profile: FolioProfile, backup: boolean) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -34,7 +34,7 @@ export function ImportProfile({ profile, onImport }: {
     if (!pending) return;
     setBusy(true);
     try {
-      await onImport(pending.profile);
+      await onImport(pending.profile, pending.backup);
       setOpen(false);
     } catch {
       setError("Could not save this file. Check available browser storage and try again.");
@@ -58,7 +58,7 @@ export function ImportProfile({ profile, onImport }: {
         <DialogHeader>
           <DialogTitle>{pending ? "Review your import" : "Import your profile"}</DialogTitle>
           <DialogDescription>
-            {pending ? pending.backup ? "This Folio backup replaces your entire profile, including files, settings and activity."
+            {pending ? pending.backup ? "This Folio backup replaces the selected profile’s details, files, preferences and activity."
               : "This replaces personal details, experience, education and skills. Existing documents, preferences and activity stay in place."
               : "Choose a Folio backup or create a JSON file from your resume."}
           </DialogDescription>

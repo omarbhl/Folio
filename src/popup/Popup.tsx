@@ -11,7 +11,8 @@ import { PopupLayout } from "@/layouts/popup-layout";
 import { addProfileActivity } from "../shared/activity";
 import { FolioMark } from "../shared/brand";
 import { isSafeFillMatch, matchFields } from "../shared/fieldMatching";
-import { getProfile, getThemeMode, saveProfile } from "../shared/storage";
+import { ProfileSwitcher } from "@/shared/ProfileSwitcher";
+import { getSession, getThemeMode, manageProfile, setEnabled, updateActivity, type ProfileIndex } from "../shared/storage";
 import { applyThemeMode } from "../shared/theme";
 import type { DetectedField, DetectedUploadField, FieldMatch, FillResult, FolioProfile, ProfileDocument } from "../shared/types";
 
@@ -40,8 +41,26 @@ const COUNTRY_ALIASES: Record<string, string[]> = {
 const demo = import.meta.env.DEV && new URLSearchParams(location.search).has("preview");
 
 export function Popup() {
-  const [profile, setProfile] = useState<FolioProfile | null>(null);
-  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [session, setSession] = useState<{ index?: ProfileIndex; profile: FolioProfile | null }>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const load = demo ? import("./preview").then(module => ({ profile: module.profile })) : getSession();
+    load.then(setSession).catch(() => setFailed(true));
+  }, []);
+  if (failed) return <PopupLayout className="p-6">Could not open your profiles. Reopen Folio to retry.</PopupLayout>;
+  if (!session) return <PopupLayout className="p-6">Opening Folio...</PopupLayout>;
+  const active = session.index?.entries.find(item => item.id === session.index?.activeId);
+  return <ProfilePopup key={JSON.stringify([active, session.index?.enabled])} initial={session.profile} index={session.index}
+    onSwitch={async id => setSession(await manageProfile({ type: "switch", id }))} />;
+}
+
+function ProfilePopup({ initial, index, onSwitch }: {
+  initial: FolioProfile | null;
+  index?: ProfileIndex;
+  onSwitch: (id: string) => Promise<void>;
+}) {
+  const [profile, setProfile] = useState(initial);
+  const [switching, setSwitching] = useState(false);
   const [scanState, setScanState] = useState<ScanState>("idle");
   const [detectedFields, setDetectedFields] = useState<DetectedField[]>([]);
   const [uploadFields, setUploadFields] = useState<DetectedUploadField[]>([]);
@@ -85,11 +104,6 @@ export function Popup() {
     return () => removeThemeListener();
   }, []);
 
-  useEffect(() => {
-    const load = demo ? import("./preview").then(module => module.profile) : getProfile();
-    load.then(setProfile)
-      .finally(() => setLoadingProfile(false));
-  }, []);
 
   useEffect(() => {
     if (selectedResumeId && filteredResumeDocuments.some((document) => document.id === selectedResumeId)) {
@@ -149,13 +163,13 @@ export function Popup() {
   }, [profile]);
 
   useEffect(() => {
-    if (!loadingProfile && profile && profile.preferences.enabled && scanState === "idle") {
+    if (profile && profile.preferences.enabled && scanState === "idle") {
       void scanPage();
     }
-  }, [loadingProfile, profile, scanPage, scanState]);
+  }, [profile, scanPage, scanState]);
 
   async function fillFields() {
-    if (!profile?.preferences.enabled) {
+    if (switching || !profile?.preferences.enabled) {
       setStatus("Folio is off.");
       return;
     }
@@ -193,32 +207,31 @@ export function Popup() {
           ? await attachResume(selectedResume)
           : { filledCount: 0, skippedCount: 0 };
       const totalFilled = fieldResult.filledCount + resumeResult.filledCount;
-      if (totalFilled > 0 && profile) {
+      if (totalFilled > 0 && index) {
         const host = await getActiveTabHostname();
         const now = new Date().toISOString();
-        let nextProfile: FolioProfile = {
-          ...profile,
-          documents: profile.documents.map((document) =>
-            resumeResult.filledCount > 0 && selectedResume && document.id === selectedResume.id
-              ? { ...document, usageCount: document.usageCount + 1, lastUsedAt: now }
-              : document
-          ),
-          metrics: {
-            ...profile.metrics,
-            totalFormsFilled: profile.metrics.totalFormsFilled + 1,
-            totalFieldsFilled: profile.metrics.totalFieldsFilled + totalFilled,
-            lastAutofillAt: now
-          },
-          preferences: {
-            ...profile.preferences
+        const updated = await updateActivity(index.activeId, current => {
+          let nextProfile: FolioProfile = {
+            ...current,
+            documents: current.documents.map((document) =>
+              resumeResult.filledCount > 0 && selectedResume && document.id === selectedResume.id
+                ? { ...document, usageCount: document.usageCount + 1, lastUsedAt: now }
+                : document
+            ),
+            metrics: {
+              ...current.metrics,
+              totalFormsFilled: current.metrics.totalFormsFilled + 1,
+              totalFieldsFilled: current.metrics.totalFieldsFilled + totalFilled,
+              lastAutofillAt: now
+            }
+          };
+          nextProfile = addProfileActivity(nextProfile, "formFilled", `Autofilled ${totalFilled} item${totalFilled === 1 ? "" : "s"}${host ? ` on ${host}` : ""}`, undefined, now);
+          if (resumeResult.filledCount > 0 && selectedResume) {
+            nextProfile = addProfileActivity(nextProfile, "documentUsed", `Used document: ${selectedResume.fileName || selectedResume.name}`, selectedResume.id, now);
           }
-        };
-        nextProfile = addProfileActivity(nextProfile, "formFilled", `Autofilled ${totalFilled} item${totalFilled === 1 ? "" : "s"}${host ? ` on ${host}` : ""}`, undefined, now);
-        if (resumeResult.filledCount > 0 && selectedResume) {
-          nextProfile = addProfileActivity(nextProfile, "documentUsed", `Used document: ${selectedResume.fileName || selectedResume.name}`, selectedResume.id, now);
-        }
-        setProfile(nextProfile);
-        await saveProfile(nextProfile);
+          return nextProfile;
+        });
+        setProfile(updated);
       }
       const resumeMessage = resumeResult.filledCount > 0 ? ` Attached ${selectedResume?.fileName || selectedResume?.name}.` : "";
       setStatus(`Filled ${totalFilled} item${totalFilled === 1 ? "" : "s"}.${resumeMessage}`);
@@ -255,8 +268,13 @@ export function Popup() {
         enabled
       }
     };
-    setProfile(nextProfile);
-    if (!demo) await saveProfile(nextProfile);
+    try {
+      if (index) await setEnabled(enabled);
+      setProfile(nextProfile);
+    } catch {
+      setStatus("Could not update autofill. Try again.");
+      return;
+    }
 
     if (!enabled) {
       setDetectedFields([]);
@@ -283,7 +301,6 @@ export function Popup() {
     window.open("/src/options/index.html" + (import.meta.env.DEV ? "?settings" : "") + "#files", "_blank", "noopener");
   }
 
-  if (loadingProfile) return <PopupLayout className="p-6">Opening Folio...</PopupLayout>;
 
   if (!profile) {
     return (
@@ -302,7 +319,7 @@ export function Popup() {
   }
 
   const scanning = isEnabled && scanState !== "ready";
-  const busy = scanning || fillState === "filling";
+  const busy = switching || scanning || fillState === "filling";
   const count = fillableMatches.length;
   const ready = canFillPage && !blocked && !scanning;
   const done = fillState === "success";
@@ -354,6 +371,20 @@ export function Popup() {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </header>
+        {index && <div className="relative z-10 mt-3">
+          <ProfileSwitcher index={index} disabled={switching || fillState === "filling"}
+            onSwitch={async id => {
+              setSwitching(true);
+              try {
+                await onSwitch(id);
+              } catch {
+                setStatus("Could not switch profiles. Reopen Folio to retry.");
+                setSwitching(false);
+              }
+            }}
+            onManage={create => window.open("/src/options/index.html" +
+              (create ? "#create-profile" : "#profiles"), "_blank", "noopener")} />
+        </div>}
         <div className="flight-summary">
           <div className="relative z-10 min-w-0">
             {host && (

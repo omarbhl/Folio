@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, Clock3, FileText, GraduationCap, LayoutDashboard, ShieldCheck, SlidersHorizontal, Tags, UserRound } from "lucide-react";
+import { BriefcaseBusiness, Clock3, FileText, GraduationCap, LayoutDashboard, ShieldCheck, SlidersHorizontal, Tags, UserRound, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FolioMark } from "@/shared/brand";
@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 export const navItems = [
   { id: "overview", label: "Overview", description: "Check your profile and recent autofill results.", icon: LayoutDashboard },
+  { id: "profiles", label: "Profiles", description: "Choose which profile Folio uses for autofill.", icon: UsersRound },
   { id: "personal", label: "Personal details", description: "Manage the information Folio uses to fill applications.", icon: UserRound },
   { id: "experience", label: "Experience", description: "Manage your roles and responsibilities.", icon: BriefcaseBusiness },
   { id: "education", label: "Education", description: "Manage your schools, degrees and dates.", icon: GraduationCap },
@@ -18,10 +19,10 @@ export const navItems = [
 
 export type SectionId = typeof navItems[number]["id"];
 
-export function SettingsNav({ active, onChange }: { active: SectionId; onChange: (section: SectionId) => void }) {
+export function SettingsNav({ active, onChange, switcher }: { switcher: React.ReactNode; active: SectionId; onChange: (section: SectionId) => void }) {
   return (
-    <nav aria-label="Settings" className="flex items-center justify-between border-b bg-sidebar px-4 py-3 md:sticky md:top-0 md:h-svh md:flex-col md:items-stretch md:justify-start md:overflow-y-auto md:border-r md:border-b-0 md:py-6">
-      <div className="flex items-center gap-2.5 text-2xl font-bold tracking-tight md:mb-7 md:px-3">
+    <nav aria-label="Settings" className="flex min-w-0 flex-wrap items-center justify-between border-b bg-sidebar px-4 py-3 md:sticky md:top-0 md:h-svh md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:overflow-y-auto md:border-r md:border-b-0 md:py-6">
+      <div className="flex items-center gap-2.5 text-2xl font-bold tracking-tight md:mb-4 md:px-3">
         <FolioMark className="size-8 md:size-10" />Folio
       </div>
       <div className="md:hidden">
@@ -32,6 +33,7 @@ export function SettingsNav({ active, onChange }: { active: SectionId; onChange:
           </SelectContent>
         </Select>
       </div>
+      {switcher && <div className="mt-3 mb-1 w-full min-w-0 shrink-0 md:mt-0 md:mb-4">{switcher}</div>}
       <div className="hidden flex-1 flex-col gap-1 md:flex">
         {navItems.map(({ id, label, icon: Icon }) => (
           <div key={id} className={id === "preferences" ? "mt-auto border-t pt-4" : undefined}>
